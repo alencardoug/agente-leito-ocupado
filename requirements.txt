@@ -1,0 +1,3 @@
+# Os três extras são necessários, inclusive o a2a: a integração com o Agent Registry
+# importa esses módulos ao carregar o agente.
+google-adk[a2a,agent-identity,mcp]

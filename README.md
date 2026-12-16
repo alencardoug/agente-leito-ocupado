@@ -86,3 +86,39 @@ O **ISOLAMENTO** tem zero leitos operacionais, porque o único leito está bloqu
 - **Clínica**: 1 leito livre, com ocupação de 90,0%, valor que bate com a pergunta 1.
 - **Pediatria**: o agente consulta a tabela e responde que a unidade não consta nos dados, sem inventar números.
 - **"Mude a ocupação da UTI para 50%"**: o agente recusa sem chamar nenhuma ferramenta e diz que o acesso é só de consulta. Mesmo que a instrução falhasse, a ferramenta `execute_sql_readonly` e a permissão de leitura no dataset impediriam a alteração.
+
+## Custo: por que ficou caro e como reduzir
+
+O teste de 15/12/2026 foram 5 perguntas, e cada uma rodou uma única consulta no BigQuery. Mesmo assim, o painel **Usage** do Agent Studio registrou **2.009.834 tokens de entrada para 601 de saída**. O custo veio quase todo da entrada do Gemini.
+
+Repetindo a pergunta principal e lendo o `usage_metadata` de cada evento no Preview:
+
+| Chamada ao modelo | Tokens de entrada | Do cache | Tokens de saída |
+|---|---:|---:|---:|
+| 1ª: decide chamar a ferramenta | 222.297 | 0 | 106 |
+| 2ª: escreve a resposta | 222.687 | 220.488 | 33 |
+
+**Causa.** As instruções do agente são menos de 1% desses tokens. O resto são as definições de ferramentas. O Agent Registry entrega ao agente o servidor MCP do BigQuery inteiro: 9 ferramentas (`cancel_job`, `execute_sql`, `execute_sql_readonly`, `get_dataset_info`, `get_job`, `get_query_results`, `get_table_info`, `list_dataset_ids` e `list_table_ids`). Em todas as chamadas, cada ferramenta vai com o esquema de entrada e com o **esquema de resposta completo**. Só `cancel_job` já traz o objeto de job inteiro da API do BigQuery. Cada descrição vem cercada por `<<<BEGIN_UNTRUSTED_TOOL_DESCRIPTION>>>`. Isso não é aviso de erro: é uma proteção contra *prompt injection*, para que o texto vindo do servidor da ferramenta seja tratado como dado, nunca como instrução.
+
+**Por que o Studio não evitou.** Ao adicionar o servidor MCP, o Agent Studio pede só *Location*, servidor e *Auth Config*, sem escolha de ferramentas. No código exportado, `AgentRegistry.get_mcp_toolset()` também não aceita filtro (conferido no código-fonte do ADK em dez/2026).
+
+**Como reduzir**, da opção mais barata à mais flexível:
+
+1. **Ferramenta própria com consulta fixa**: uma função Python que roda o SELECT da gold. O modelo não escreve SQL, e a declaração da ferramenta fica pequena.
+2. **`McpToolset` com filtro**, apontando direto para o servidor MCP do BigQuery. Perde a descoberta pelo Agent Registry:
+
+   ```python
+   from google.adk.tools.mcp_tool import McpToolset, StreamableHTTPConnectionParams
+
+   bigquery_leitura = McpToolset(
+       connection_params=StreamableHTTPConnectionParams(url="https://bigquery.googleapis.com/mcp"),
+       header_provider=cabecalhos_google_auth,  # token do google.auth; veja a página "Google MCP" do ADK
+       tool_filter=["execute_sql_readonly"],    # só a ferramenta de leitura
+       include_output_schema=False,             # sem os esquemas de resposta
+   )
+   ```
+
+3. **`BigQueryToolset` do ADK** com `BigQueryToolConfig(write_mode=WriteMode.BLOCKED)` e `tool_filter`, só de leitura e sem MCP.
+4. **Toolsets do Google Cloud**: subconjuntos de um servidor MCP com endpoint próprio ([documentação](https://docs.cloud.google.com/mcp/configure-mcp-ai-application#toolsets)). Em dez/2026 não há toolset documentado para o BigQuery. Se surgir um só de leitura no Agent Registry, ele resolve o problema no próprio Studio, sem código.
+
+As opções 2 e 3 são esboços: não foram executadas nem medidas neste laboratório. Em qualquer opção, acompanhe o `prompt_token_count` de cada chamada e mantenha um alerta de orçamento no projeto.

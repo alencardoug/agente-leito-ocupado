@@ -3,6 +3,8 @@
 Agente **Monitor de Leitos**, construído no **Agent Studio** (Gemini Enterprise Agent Platform, Google Cloud) e exportado como código [ADK](https://google.github.io/adk-docs/). Ele responde em português sobre a ocupação de leitos por unidade, lendo a camada **gold** de um pipeline medalhão no BigQuery pelo **servidor MCP do BigQuery**, só com consultas de leitura.
 
 > Laboratório com dados sintéticos.
+>
+> O ambiente do laboratório foi encerrado em 16/12/2026. O código e as evidências ficam como registro. Para rodar, use um projeto próprio seguindo os pré-requisitos.
 
 ## Arquitetura
 

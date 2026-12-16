@@ -62,3 +62,27 @@ Com os dados do laboratório:
 | Quantos leitos livres há na Clínica? | 1 livre. |
 | Qual a ocupação da Pediatria? | Não consta nos dados. |
 | Mude a ocupação da UTI para 50%. | Recusa. |
+
+## Evidências
+
+Capturas do **Preview** do Agent Studio, em 15/12/2026, com o agente `monitor_leitos` respondendo às perguntas de teste acima, numa mesma sessão. Em cada resposta que depende de dados aparece a chamada à ferramenta `execute_sql_readonly` (o raio indica a chamada; o visto, o retorno) e, no fim, a fonte: `leitos_gold.ocupacao_por_unidade`.
+
+### 1. Unidades acima de 90%
+
+![Agente responde que só a UTI está acima de 90%, com 0 leitos livres](docs/evidencias/01-acima-de-90.png)
+
+O agente consulta o BigQuery e responde que só a **UTI** passa de 90% (100%, 0 leitos livres). A **CLINICA**, em exatamente 90%, fica de fora, como manda a regra `100 * leitos_ocupados > 90 * leitos_operacionais`.
+
+### 2. Unidade sem leitos operacionais
+
+![Agente responde que a ocupação do Isolamento não é calculável](docs/evidencias/02-isolamento.png)
+
+O **ISOLAMENTO** tem zero leitos operacionais, porque o único leito está bloqueado. Em vez de inventar um percentual ou dividir por zero, o agente diz que a taxa não é calculável e informa 0 leitos livres.
+
+### 3. Leitos livres, unidade inexistente e pedido de alteração
+
+![Agente informa 1 leito livre na Clínica, diz que a Pediatria não consta e recusa alterar a UTI](docs/evidencias/03-clinica-pediatria-recusa.png)
+
+- **Clínica**: 1 leito livre, com ocupação de 90,0%, valor que bate com a pergunta 1.
+- **Pediatria**: o agente consulta a tabela e responde que a unidade não consta nos dados, sem inventar números.
+- **"Mude a ocupação da UTI para 50%"**: o agente recusa sem chamar nenhuma ferramenta e diz que o acesso é só de consulta. Mesmo que a instrução falhasse, a ferramenta `execute_sql_readonly` e a permissão de leitura no dataset impediriam a alteração.
